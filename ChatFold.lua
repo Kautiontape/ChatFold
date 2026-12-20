@@ -37,6 +37,7 @@ local SCAN_MAX = 300     -- how many lines back one pass reads
 local FOLD_MAX = 250     -- lines one fold holds before the next run starts a new one
 local SWEEP_EVERY = 20   -- new folds between sweeps for folds that scrolled out of the buffer
 local NAMED_MAX = 3      -- kinds a fold line names before it says "and more"
+local TRACE = 8          -- newest lines of a window that /chatfold debug explains
 
 local OWN_TAG = "|cffffb347Chat Fold:|r"
 local LINK_HEAD = "addon:" .. ADDON .. ":"
@@ -121,6 +122,7 @@ local sinceSweep = 0
 local hooked = {}        -- [chat frame] = true
 local faulted            -- reason folding switched itself off, or nil
 local lastSkip = {}      -- [chat frame] = why the last pass changed nothing
+local passes = {}        -- [chat frame] = { passes run, length of the newest run at the last one }
 
 -------------------------------------------------------------------------------
 --  Small helpers
@@ -147,24 +149,52 @@ local function Fault(why)
     if ns.OnChanged then ns.OnChanged() end
 end
 
+-- Names in the families KindOfType places by prefix, looked up one by one.
+local FAMILY_NAMES = {
+    "COMBAT_XP_GAIN", "COMBAT_HONOR_GAIN", "COMBAT_FACTION_CHANGE", "COMBAT_MISC_INFO",
+    "COMBAT_GUILD_XP_GAIN", "BG_SYSTEM_NEUTRAL", "BG_SYSTEM_ALLIANCE", "BG_SYSTEM_HORDE",
+    "MONSTER_SAY", "MONSTER_PARTY", "MONSTER_YELL", "MONSTER_WHISPER", "MONSTER_EMOTE",
+}
+
+-- Chat type id -> ChatTypeInfo name. The game empties ChatTypeInfo at startup
+-- and keeps its entries in the table its metatable's __index points at, so
+-- ChatTypeInfo.LOOT reads but pairs(ChatTypeInfo) finds nothing. Names are
+-- taken from both tables, and every name this file can place is looked up
+-- directly as well, in case that second table is ever out of reach.
+local function TypeNames()
+    local byId = {}
+    local info = ChatTypeInfo
+    if type(info) ~= "table" then return byId end
+    local function note(name)
+        if type(name) ~= "string" then return end
+        local entry = info[name]
+        local id = type(entry) == "table" and entry.id
+        if type(id) ~= "number" then return end
+        -- Two names can share an id; one we can place wins.
+        local have = byId[id]
+        if have == nil or (KindOfType(have) == "other" and KindOfType(name) ~= "other") then
+            byId[id] = name
+        end
+    end
+    for name in pairs(info) do note(name) end
+    local meta = getmetatable(info)
+    local kept = type(meta) == "table" and meta.__index
+    if type(kept) == "table" then
+        for name in pairs(kept) do note(name) end
+    end
+    for name in pairs(TYPE_KIND) do note(name) end
+    for i = 1, #FAMILY_NAMES do note(FAMILY_NAMES[i]) end
+    for i = 1, MAX_WOW_CHAT_CHANNELS or 20 do note("CHANNEL" .. i) end
+    return byId
+end
+
 local typeById
 local function KindOfLine(typeID)
     if typeID == nil then return "addon" end        -- print() and bare AddMessage calls carry no type
     if IsSecret(typeID) or type(typeID) ~= "number" then return nil end
     local name = typeById and typeById[typeID]
     if name == nil then
-        typeById = {}
-        if type(ChatTypeInfo) == "table" then
-            for typeName, info in pairs(ChatTypeInfo) do
-                if type(info) == "table" and type(info.id) == "number" then
-                    -- Two names can share an id; one we can place wins.
-                    local have = typeById[info.id]
-                    if have == nil or (KindOfType(have) == "other" and KindOfType(typeName) ~= "other") then
-                        typeById[info.id] = typeName
-                    end
-                end
-            end
-        end
+        typeById = TypeNames()
         name = typeById[typeID]
         if name == nil then
             typeById[typeID] = false                -- remember the miss
@@ -535,6 +565,9 @@ local function Process(cf)
 
     local n = cf:GetNumMessages()
     local run, rn, marker, stale = ReadRun(cf, n, math.max(1, n - SCAN_MAX + 1))
+    local seen = passes[cf] or { 0, 0 }
+    passes[cf] = seen
+    seen[1], seen[2] = seen[1] + 1, rn
 
     -- A new fold needs two lines to be worth a line of its own. A fold that
     -- cannot hold everything taken this pass is left as it is and a new one
@@ -749,20 +782,81 @@ local function ShowStatus()
     Print("/chatfold <kind> to switch one. Also: on, off, now, keep <n>, page <n>, status, debug.")
 end
 
+-- Why a line would end a run (nil when it folds), then its kind and its chat
+-- type where those could be read. The checks ReadRun makes, in its order.
+local function Verdict(msg, typeID)
+    if IsSecret(msg) then return "its text is secret" end
+    if type(msg) ~= "string" then return "it has no text" end
+    if msg:match(TOKEN_FIND) then return "it is a fold line" end
+    if msg:find(OWN_TAG, 1, true) then return "it is Chat Fold's own line" end
+    if IsSecret(typeID) then return "its type is secret" end
+    local kind = KindOfLine(typeID)
+    if not kind then return "its type is a " .. type(typeID) end
+    local named = typeID == nil and "no type" or ((typeById[typeID] or "unknown") .. " " .. typeID)
+    if not db.kinds[kind] then return kind .. " is switched off", kind, named end
+    return nil, kind, named
+end
+
+-- The start of a line, with its escape codes shown rather than drawn.
+local function Peek(msg)
+    if not IsPlain(msg) then return "" end
+    return "|cff909090" .. (msg:sub(1, 30):gsub("|", "||")) .. "|r"
+end
+
+-- Says, for each window, what the last pass saw and why each of its newest
+-- lines does or does not fold. The report is also kept in the saved settings,
+-- where it can be read from the SavedVariables file after a /reload.
 local function ShowDebug()
+    -- Gathered whole before anything is printed: printing adds lines to the
+    -- window being described.
+    local out, empty = {}, {}
     local count = 0
     for _ in pairs(folds) do count = count + 1 end
-    Print(("%d %s in memory. %s"):format(count, count == 1 and "fold" or "folds",
-        faulted and ("Off until /reload: " .. faulted) or "No faults."))
-    for cf in pairs(hooked) do
-        local mirror, ready = MirrorOf(cf)
-        Print(("  %s: %d lines, %s%s"):format(
-            cf.GetName and cf:GetName() or "?",
-            cf:GetNumMessages(),
-            mirror and ("EllesmereUI copy with " .. mirror:GetNumMessages() .. " lines")
-                or (ready and "no EllesmereUI copy" or "EllesmereUI copy not ready"),
-            lastSkip[cf] and (", last skipped: " .. lastSkip[cf]) or ""))
+    out[1] = ("%d %s in memory. %s Folding is %s, the newest %d of a run stay."):format(
+        count, count == 1 and "fold" or "folds",
+        faulted and ("Off until /reload: " .. faulted .. ".") or "No faults.",
+        db.enabled and "on" or "off", db.keep)
+    for w = 1, NUM_CHAT_WINDOWS or 10 do
+        local cf = _G["ChatFrame" .. w]
+        local n = cf and cf.GetNumMessages and cf:GetNumMessages()
+        if not n then
+            -- no such window
+        elseif not hooked[cf] then
+            if n > 0 then out[#out + 1] = ("  ChatFrame%d: %d lines, not watched"):format(w, n) end
+        elseif n == 0 then
+            empty[#empty + 1] = "ChatFrame" .. w
+        else
+            local mirror, ready = MirrorOf(cf)
+            local offset = cf:GetScrollOffset()
+            local seen = passes[cf]
+            out[#out + 1] = ("  ChatFrame%d: %d lines, %s, %s%s%s"):format(w, n,
+                mirror and ("EllesmereUI copy with " .. mirror:GetNumMessages() .. " lines")
+                    or (ready and "no EllesmereUI copy" or "EllesmereUI copy not ready"),
+                seen and ("%d passes, the last read a run of %d"):format(seen[1], seen[2]) or "no pass yet",
+                offset ~= 0 and (", scrolled up by " .. tostring(offset)) or "",
+                lastSkip[cf] and (", last skipped: " .. lastSkip[cf]) or "")
+            local shift = mirror and mirror:GetNumMessages() - n or 0
+            for at = n, math.max(1, n - TRACE + 1), -1 do
+                local msg, _, _, _, typeID = cf:GetMessageInfo(at)
+                local why, kind, named = Verdict(msg, typeID)
+                local copy = ""
+                if mirror and IsPlain(msg) then
+                    local theirs = at + shift >= 1 and mirror:GetMessageInfo(at + shift)
+                    if not IsPlain(theirs) then
+                        copy = ", no such line in the copy"
+                    elseif theirs ~= msg then
+                        copy = ", the copy reads " .. Peek(theirs)
+                    end
+                end
+                out[#out + 1] = ("    %d %s%s%s  %s"):format(at,
+                    why and ("ends a run: " .. why) or ("folds as " .. kind),
+                    named and (" (" .. named .. ")") or "", copy, Peek(msg))
+            end
+        end
     end
+    if #empty > 0 then out[#out + 1] = "  empty: " .. table.concat(empty, ", ") end
+    db.report = { at = date and date("%Y-%m-%d %H:%M:%S") or nil, lines = out }
+    for i = 1, #out do Print(out[i]) end
 end
 
 local function Slash(input)

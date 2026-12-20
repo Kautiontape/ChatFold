@@ -54,9 +54,13 @@ function SetItemRef(link) itemRefs[#itemRefs + 1] = link end
 SlashCmdList = {}
 NUM_CHAT_WINDOWS = 2
 
-ChatTypeInfo = {}
+-- As the game leaves it (ChatFrameSetup.lua and ImportListToHash): every entry
+-- is moved to the table the metatable's __index points at and ChatTypeInfo
+-- itself is wiped, so ChatTypeInfo.LOOT reads but pairs(ChatTypeInfo) is empty.
 local typeIds = { SYSTEM = 1, GUILD = 2, PARTY = 3, COMBAT_XP_GAIN = 4, LOOT = 5, CHANNEL3 = 6, SAY = 7 }
-for name, id in pairs(typeIds) do ChatTypeInfo[name] = { id = id } end
+local typeInfoKept = {}
+for name, id in pairs(typeIds) do typeInfoKept[name] = { id = id } end
+ChatTypeInfo = setmetatable({}, { __index = typeInfoKept })
 
 -- Blizzard's circular buffer: index 1 is the newest entry.
 local function newBuffer(max)
@@ -651,6 +655,51 @@ do
     click("addon:ChatFold:567890001:t")
     check("and still opens", cf:Lines()[1]:find("Hide 2 Addon messages", 1, true) ~= nil, true)
     function time() return 0 end
+end
+
+-------------------------------------------------------------------------------
+--  /chatfold debug says why each of the newest lines does or does not fold
+-------------------------------------------------------------------------------
+do
+    local cf, mirror = newGame(true)
+    for i, kind in ipairs({ "CHANNEL3", "GUILD", "LOOT", "SAY", "LOOT", "LOOT" }) do say(cf, kind, "m" .. i) end
+    cf.buf:Get(2).message = SECRET
+    mirror.buf:Get(4).message = "drifted"
+    local out = {}
+    local real = DEFAULT_CHAT_FRAME
+    DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) out[#out + 1] = m end }
+    SlashCmdList.CHATFOLD("debug")
+    DEFAULT_CHAT_FRAME = real
+    local function has(line, text) return out[line] ~= nil and out[line]:find(text, 1, true) ~= nil end
+    check("window line counts the passes", has(2, "ChatFrame1: 6 lines, EllesmereUI copy with 6 lines, 6 passes, the last read a run of 2"), true)
+    check("newest line folds, with its type", has(3, "6 folds as loot (LOOT 5)"), true)
+    check("a secret line is named", has(4, "5 ends a run: its text is secret"), true)
+    check("a kind that is off is named", has(5, "4 ends a run: say is switched off (SAY 7)"), true)
+    check("a line the copy holds differently is shown", has(6, "3 folds as loot (LOOT 5), the copy reads |cff909090drifted|r"), true)
+    check("a line's own codes are shown, not drawn", has(8, "ends a run: channel is switched off (CHANNEL3 6)  |cff90909000:01 m1|r"), true)
+    check("the report is kept in the saved settings", #ChatFoldDB.report.lines, #out)
+    check("printing it changed no window", cf:GetNumMessages(), 6)
+    check("no errors", #errors, 0)
+end
+
+-------------------------------------------------------------------------------
+--  Chat types are named however ChatTypeInfo is kept
+-------------------------------------------------------------------------------
+do
+    local game = ChatTypeInfo
+    local function fiveLoot()
+        local cf = newGame(false)
+        for i = 1, 5 do say(cf, "LOOT", "l" .. i) end
+        return dump(cf)
+    end
+    check("the game's emptied table still names its types", fiveLoot(), see(1, 2, "Loot") .. " / l3 / l4 / l5")
+    -- The kept table out of reach: names this file knows are looked up one by one.
+    ChatTypeInfo = setmetatable({}, { __index = typeInfoKept, __metatable = false })
+    check("types are named without the kept table", fiveLoot(), see(1, 2, "Loot") .. " / l3 / l4 / l5")
+    -- A plain table, as older clients have and as the game's is before it is emptied.
+    ChatTypeInfo = typeInfoKept
+    check("types are named from a plain table", fiveLoot(), see(1, 2, "Loot") .. " / l3 / l4 / l5")
+    ChatTypeInfo = game
 end
 
 print(("%d checks, %d failures"):format(checks, failures))
