@@ -2,7 +2,8 @@
 ## Title: Chat Fold
 ## Notes: Folds runs of system, addon, experience and loot lines in chat under a clickable "See 14 System messages" line. /chatfold opens the settings.
 ## Author: Kautiontape
-## Version: 0.2
+## Version: @project-version@
+## X-Website: https://github.com/Kautiontape/ChatFold
 ## IconTexture: Interface\AddOns\ChatFold\icon.tga
 ## Category: |cffffb347Homebrew|r
 ## OptionalDeps: EllesmereUI, EllesmereUIChat

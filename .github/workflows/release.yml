@@ -1,0 +1,35 @@
+# Push a tag (v1.2.0, v1.2.1, ...): the tests run, then the BigWigs packager builds
+# ChatFold-<tag>-forever.zip and a release.json and attaches both to a GitHub release.
+# WowUp finds the addon's Forever build through either one.
+#
+# The same zip also goes to each site that has both an ID in ChatFold.toc
+# (X-Curse-Project-ID, X-Wago-ID, X-WoWI-ID) and a token below. A site missing
+# either one is skipped. The tokens are Kautiontape organization secrets.
+name: Package and release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run the tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.1
+          luac5.1 -p *.lua
+          lua5.1 tests/harness.lua
+      - uses: BigWigsMods/packager@v2
+        env:
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
+          WOWI_API_TOKEN: ${{ secrets.WOWI_API_TOKEN }}

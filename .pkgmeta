@@ -1,0 +1,14 @@
+package-as: ChatFold
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - tests
+  - media
+  - .github
+
+# CurseForge project slugs, shown under Relations on the CurseForge page.
+optional-dependencies:
+  - ellesmereui
