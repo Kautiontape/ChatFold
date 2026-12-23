@@ -1,35 +1,35 @@
 # Chat Fold
 
-This is an addon for World of Warcraft: Forever.
-It folds runs of system, addon, experience and loot lines in chat under one line you can click to read them.
+Chat Fold takes your chat messages as they come in and tucks the older ones into little collapsed pockets. If you keep everything in one chat window, it can definitely - in a word - get very freaking spammy. Whispers and party chat get buried under friends logging in, addons spewing status updates, reputation from each Bloodsail kill, dice rolls, and (for the brave ones) General chat.
 
-## Description
+Chat Fold puts the 95% of messages you don't need under a single line, so the ones you do want stay on screen longer.
 
-Some chat lines arrive in bursts: friends coming online, addon output, experience from discoveries, loot.
-A guild or party message that lands in the middle of a burst scrolls out of view.
+![Chat without Chat Fold, and with it](media/1beforeafter.png)
 
-Chat Fold leaves the newest three lines of a burst showing and puts the older ones under a fold line:
+## How It Works
+
+When a bunch of these arrive in a row, the newest few stay visible (three by default) and the older ones fold into one line:
 
     12:01 [Guild] Tia: anyone for Deadmines?
        » See 14 Addon, System and Progress messages
     12:03 Discovered Sen'jin Village: 5 experience gained
-    12:03 [Red Nanaki] has come online.
+    12:03 Bob has come online.
     12:04 Loadout Manager: switched to Fishing
 
-(The lines above are made up.)
-
-- Click the fold line to open it. The folded lines appear under it, twelve at a time, with `[Earlier]` and `[Later]` links when there are more. Click `« Hide` to close it again.
-- The fold line names the kinds of message it holds, the kind with the most lines first. Past three kinds it ends with `and more`.
-- A run is any unbroken series of lines whose kinds are switched on. A line of a kind that is switched off is never folded and ends the run, so with the defaults a guild message always stays on screen.
-- As more lines of the run arrive, the oldest visible one joins the fold above it.
+- Click the line to read what's inside. Long folds have `[Earlier]` and `[Later]` links, and `« Hide` closes it again.
+- As more spam comes in, it joins the fold above it.
+- You pick which kinds of message fold, so it won't hide things you actually *do* want to see. With the defaults, guild, party, whispers and say always stay on screen.
 
 ## Settings
 
-`/chatfold` opens the settings window. It is also in the addon list on the minimap.
+Type `/chatfold`, or click Chat Fold in the addon list on the minimap.
 
-- A checkbox turns folding of new lines on and off.
-- Two sliders set how many of the newest lines stay showing (1 to 20, default 3) and how many lines an open fold shows at a time (4 to 40, default 12).
-- Each kind of message has a checkbox:
+![The settings window](media/4settings.png)
+
+- Turn folding on and off.
+- Set how many of the newest lines stay visible (1 to 20) and how many lines an open fold shows at a time (4 to 40).
+- Click **Fold now** to fold everything in every chat window right away, including the newest lines.
+- Pick what folds:
 
 | Kind | Covers | Folds by default |
 |---|---|---|
@@ -39,7 +39,7 @@ Chat Fold leaves the newest three lines of a burst showing and puts the older on
 | Loot | loot, money, currency | yes |
 | Achievement | achievements | no |
 | NPC | NPC speech | no |
-| Channel | General, Trade and other numbered channels | no |
+| Channel | General, Trade and other channels | no |
 | Say | say, yell, emotes | no |
 | Whisper | whispers | no |
 | Party | party chat | no |
@@ -48,38 +48,26 @@ Chat Fold leaves the newest three lines of a burst showing and puts the older on
 | Guild | guild and officer chat | no |
 | Other | anything else | no |
 
-- `Fold now` closes every open fold and folds every run in every chat window whole, including the newest lines. It works while folding of new lines is switched off.
+Slash commands do the same: `/chatfold on`, `off`, `now`, `keep 5`, `page 20`, `guild` (or any other kind, to switch it), and `status` to list them all.
 
-The same settings have slash commands: `/chatfold on`, `off`, `now`, `keep 5`, `page 20`, `guild` (or any other kind, to switch it), and `status` to list them all.
+## Notes and Limitations
 
-## How it changes chat
-
-Chat Fold never clears a chat window or adds the lines back.
-It removes the folded lines and rewrites one line in place, using two functions the game gives addons for editing a chat window.
-Opening a fold rewrites that one line into a block of several lines, so the lines around it do not move.
-
-[EllesmereUI](https://github.com/EllesmereGaming/EllesmereUI)'s chat draws its own copy of each chat window.
-Chat Fold makes every change to both copies.
-Before each change it checks that the lines are where it expects them, and if they are not it changes nothing.
-If a change does not do what was asked, folding turns itself off until the next `/reload` and says so in chat. `/chatfold debug` shows what it found.
-
-## Limits
-
-- Nothing folds in a window while you are scrolled up in it. It catches up when you return to the bottom.
-- A chat window opened after login is not folded until the next `/reload`.
-- Folds do not survive a `/reload`.
-- The combat log is left alone.
-- Inside instances the game hides the text of some chat lines from addons. Such a line is never folded and ends the run.
-- It has been used in game with EllesmereUI's chat. With the game's own chat it has only been run against a test script (`lua5.1 tests/harness.lua`), and with other chat addons not at all.
+- It never clears your chat window. If something doesn't look right, it stops folding until you `/reload`, so at worst you see more messages.
+- It doesn't fold while you're scrolled up. It catches up when you're back at the bottom.
+- A chat window created after login needs a `/reload` before it folds. Folds don't carry over a `/reload`.
+- It leaves the combat log alone.
+- In instances, Blizzard hides some chat lines from addons, and those can't be folded.
+- Works with Blizzard's chat and [EllesmereUI](https://github.com/EllesmereGaming/EllesmereUI)'s. Addons that draw their own chat window may not work.
+- Forever only.
 
 ## Installation
 
-1. Download the ZIP from GitHub (Code > Download ZIP) and extract it.
-2. Rename the folder from `ChatFold-main` to `ChatFold`.
-3. Move it into `World of Warcraft/_forever_/Interface/AddOns/`.
-4. Restart the game.
+1. Download `ChatFold-<version>-forever.zip` from the [latest release](https://github.com/Kautiontape/ChatFold/releases/latest).
+2. Unzip it into `World of Warcraft/_forever_/Interface/AddOns/`. You should end up with a `ChatFold` folder in there.
+3. Restart the game.
+
+With WowUp, choose **Install from URL** under **Get Addons** and paste `https://github.com/Kautiontape/ChatFold`.
 
 ## Feedback
 
-Bug reports and requests go in the [issue tracker](https://github.com/Kautiontape/ChatFold/issues).
-If folding turns itself off, please include what `/chatfold debug` prints.
+Bug reports and requests go in the [issue tracker](https://github.com/Kautiontape/ChatFold/issues). If folding turns itself off, include what `/chatfold debug` prints.

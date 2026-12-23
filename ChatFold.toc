@@ -4,6 +4,8 @@
 ## Author: Kautiontape
 ## Version: @project-version@
 ## X-Website: https://github.com/Kautiontape/ChatFold
+## X-Curse-Project-ID: 1898658
+## X-Wago-ID: ANzZkwN4
 ## IconTexture: Interface\AddOns\ChatFold\icon.tga
 ## Category: |cffffb347Homebrew|r
 ## OptionalDeps: EllesmereUI, EllesmereUIChat
