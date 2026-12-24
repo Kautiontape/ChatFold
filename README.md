@@ -4,7 +4,7 @@ Chat Fold takes your chat messages as they come in and tucks the older ones into
 
 Chat Fold puts the 95% of messages you don't need under a single line, so the ones you do want stay on screen longer.
 
-![Chat without Chat Fold, and with it](media/1beforeafter.png)
+![Chat with a fold closed, and the same fold clicked open](media/1beforeafter.png)
 
 ## How It Works
 
